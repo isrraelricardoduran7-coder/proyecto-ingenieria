@@ -1,0 +1,16 @@
+{
+  "name": "proyecto-ingenieria",
+  "private": true,
+  "scripts": {
+    "db:up": "docker compose up -d postgres redis pgadmin",
+    "db:down": "docker compose down",
+    "backend:dev": "npm --prefix backend run start:dev",
+    "frontend:dev": "npm --prefix frontend run dev -- --host 127.0.0.1",
+    "backend:build": "npm --prefix backend run build",
+    "frontend:build": "npm --prefix frontend run build",
+    "build": "npm run backend:build && npm run frontend:build",
+    "test": "npm --prefix backend test",
+    "prisma:push": "npx --prefix backend prisma db push",
+    "seed": "npx --prefix backend prisma db seed"
+  }
+}

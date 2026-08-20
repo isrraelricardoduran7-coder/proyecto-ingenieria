@@ -1,0 +1,93 @@
+name: CI Pipeline
+
+on:
+  push:
+    branches: [ main, master, dev ]
+  pull_request:
+    branches: [ main, master, dev ]
+
+jobs:
+  backend-ci:
+    name: Backend CI (NestJS)
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:15-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgrespassword
+          POSTGRES_DB: purchases_test_db
+        ports:
+          - 5432:5432
+        # Wait until postgres is ready to receive queries
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install Dependencies
+        run: |
+          cd backend
+          npm ci
+
+      - name: Lint Check
+        run: |
+          cd backend
+          npm run lint
+
+      - name: Sync Database Schema (Prisma)
+        run: |
+          cd backend
+          npx prisma db push
+        env:
+          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/purchases_test_db?schema=public
+
+      - name: Run Unit Tests
+        run: |
+          cd backend
+          npm run test
+        env:
+          DATABASE_URL: postgresql://postgres:postgrespassword@localhost:5432/purchases_test_db?schema=public
+
+      - name: Verify Build
+        run: |
+          cd backend
+          npm run build
+
+  frontend-ci:
+    name: Frontend CI (Vue 3)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: 'npm'
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Dependencies
+        run: |
+          cd frontend
+          npm ci
+
+      - name: Verify Build (TypeScript + Vite)
+        run: |
+          cd frontend
+          npm run build

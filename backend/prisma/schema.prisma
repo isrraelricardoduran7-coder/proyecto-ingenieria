@@ -1,0 +1,152 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+enum Role {
+  ADMIN
+  OPERATOR
+}
+
+enum PurchaseStatus {
+  PENDING
+  APPROVED
+  RECEIVED
+  CANCELLED
+}
+
+enum MovementType {
+  IN
+  OUT
+}
+
+model User {
+  id           String      @id @default(uuid())
+  name         String
+  email        String      @unique
+  passwordHash String      @map("password_hash")
+  role         Role        @default(OPERATOR)
+  isActive     Boolean     @default(true) @map("is_active")
+  createdAt    DateTime    @default(now()) @map("created_at")
+  purchases    Purchase[]
+  auditLogs    AuditLog[]
+
+  @@map("users")
+}
+
+model Category {
+  id        String    @id @default(uuid())
+  name      String    @unique
+  products  Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id             String          @id @default(uuid())
+  sku            String          @unique
+  name           String
+  description    String?
+  unitPrice      Float           @map("unit_price")
+  unit           String          // e.g. "Caja", "Unidad"
+  categoryId     String          @map("category_id")
+  category       Category        @relation(fields: [categoryId], references: [id])
+  reorderPoint   Int             @map("reorder_point")
+  imageUrl       String?         @map("image_url")
+  createdAt      DateTime        @default(now()) @map("created_at")
+  
+  stock          ProductStock?
+  purchaseItems  PurchaseItem[]
+  stockMovements StockMovement[]
+
+  @@index([sku])
+  @@index([name])
+  @@map("products")
+}
+
+model ProductStock {
+  productId        String   @id @map("product_id")
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  quantity         Int      @default(0)
+  reservedQuantity Int      @default(0) @map("reserved_quantity")
+  version          Int      @default(1) // Optimistic locking
+  lastUpdated      DateTime @updatedAt @map("last_updated")
+
+  @@map("product_stock")
+}
+
+model Supplier {
+  id           String     @id @default(uuid())
+  name         String
+  contactName  String?    @map("contact_name")
+  phone        String?
+  email        String?
+  address      String?
+  paymentTerms String?    @map("payment_terms")
+  rubro        String?
+  purchases    Purchase[]
+
+  @@index([name])
+  @@map("suppliers")
+}
+
+model Purchase {
+  id         String         @id @default(uuid())
+  supplierId String         @map("supplier_id")
+  supplier   Supplier       @relation(fields: [supplierId], references: [id])
+  userId     String         @map("user_id")
+  user       User           @relation(fields: [userId], references: [id])
+  status     PurchaseStatus @default(PENDING)
+  total      Float          @default(0.0)
+  createdAt  DateTime       @default(now()) @map("created_at")
+  receivedAt DateTime?      @map("received_at")
+  items      PurchaseItem[]
+
+  @@index([createdAt])
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id         String   @id @default(uuid())
+  purchaseId String   @map("purchase_id")
+  purchase   Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+  productId  String   @map("product_id")
+  product    Product  @relation(fields: [productId], references: [id])
+  qty        Int
+  unitPrice  Float    @map("unit_price")
+  lineTotal  Float    @map("line_total")
+
+  @@map("purchase_items")
+}
+
+model StockMovement {
+  id            String       @id @default(uuid())
+  productId     String       @map("product_id")
+  product       Product      @relation(fields: [productId], references: [id])
+  qty           Int
+  type          MovementType
+  referenceType String       @map("reference_type") // e.g. "PURCHASE", "MANUAL_ADJUSTMENT"
+  referenceId   String?      @map("reference_id")
+  createdBy     String       @map("created_by")
+  createdAt     DateTime     @default(now()) @map("created_at")
+
+  @@index([productId])
+  @@map("stock_movements")
+}
+
+model AuditLog {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id])
+  action    String   // e.g. "CREATE_PRODUCT", "UPDATE_PURCHASE_STATUS"
+  entity    String   // e.g. "Product", "Purchase"
+  entityId  String   @map("entity_id")
+  beforeJson String?  @map("before_json")
+  afterJson  String?  @map("after_json")
+  timestamp DateTime @default(now())
+
+  @@map("audit_logs")
+}
